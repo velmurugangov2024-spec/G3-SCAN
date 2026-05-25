@@ -1,0 +1,50 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.buildDir = "../build"
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+void configureProject(Project project) {
+    if (project.hasProperty("android")) {
+        // 1. Inject fallback namespace
+        if (project.android.namespace == null) {
+            project.android.namespace = "${project.group}.${project.name.replaceAll("-", "_")}"
+        }
+        // 2. Strip deprecated package attribute from source manifest to satisfy modern Gradle
+        try {
+            def manifestFile = project.file("src/main/AndroidManifest.xml")
+            if (manifestFile.exists()) {
+                def contents = manifestFile.text
+                if (contents.contains('package="')) {
+                    manifestFile.text = contents.replaceAll(/package="[^"]*"/, '')
+                    logger.quiet("Dynamically stripped package attribute from ${project.name} AndroidManifest.xml")
+                }
+            }
+        } catch (Exception e) {
+            logger.quiet("Warning: Could not strip package attribute from ${project.name}: ${e.message}")
+        }
+    }
+}
+
+subprojects {
+    if (project.state.executed) {
+        configureProject(project)
+    } else {
+        project.afterEvaluate {
+            configureProject(project)
+        }
+    }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}
